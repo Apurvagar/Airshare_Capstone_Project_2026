@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AirShare — Gesture File Transfer</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><span class="brand-icon">✋</span> AirShare</a>
+    <span class="tag">GESTURE-POWERED FILE TRANSFER</span>
+    <span class="secure"><i></i> Peer-to-peer transfer</span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <p class="eyebrow">HUMAN–COMPUTER INTERACTION</p>
+        <h1>Send files with<br><span>just a gesture.</span></h1>
+        <p class="sub">Connect two devices, choose a file, and use hand gestures to send it wirelessly.</p>
+      </div>
+      <div class="hero-art"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="hand">✋</div><div class="spark s1">✦</div><div class="spark s2">✧</div></div>
+    </section>
+
+    <section class="workspace">
+      <div class="panel connection">
+        <div class="panel-heading"><div><p class="eyebrow">STEP 01</p><h2>Connect devices</h2></div><span id="connectionBadge" class="badge muted">Not connected</span></div>
+        <p class="muted-text">Open AirShare on both devices and enter the same room code.</p>
+        <label for="roomCode">ROOM CODE</label>
+        <div class="join-row"><input id="roomCode" maxlength="8" placeholder="E.G. AIR2026" autocomplete="off"><button id="joinBtn" class="primary">Join room <span>→</span></button></div>
+        <div class="device-line"><span class="dot" id="peerDot"></span><span id="peerStatus">Waiting for another device</span></div>
+        <p class="hint">Tip: A room can contain two devices. The same code connects them.</p>
+      </div>
+
+      <div class="panel file-panel">
+        <div class="panel-heading"><div><p class="eyebrow">STEP 02</p><h2>Choose a file</h2></div><span class="file-icon">↗</span></div>
+        <label class="dropzone" for="fileInput"><span class="upload-icon">＋</span><strong id="fileTitle">Choose a file to send</strong><span id="fileSub">Any file type · Select from this device</span><input id="fileInput" type="file"></label>
+        <div class="selected-file" id="selectedFile" hidden><span class="file-symbol">▤</span><div><strong id="selectedName"></strong><small id="selectedSize"></small></div><button id="clearFile" class="icon-button" aria-label="Remove file">×</button></div>
+        <button id="sendBtn" class="primary send-btn" disabled>Send file <span>→</span></button>
+        <p class="hint">Gesture shortcut: show a closed fist to start sending after choosing a file.</p>
+      </div>
+    </section>
+
+    <section class="lower-grid">
+      <div class="panel camera-panel">
+        <div class="panel-heading"><div><p class="eyebrow">STEP 03</p><h2>Gesture control</h2></div><span id="cameraBadge" class="badge muted">Camera off</span></div>
+        <div class="camera-wrap"><video id="camera" autoplay playsinline muted></video><div class="camera-placeholder" id="cameraPlaceholder"><span>◎</span><strong>Camera preview</strong><small>Enable camera to recognize gestures</small></div><div class="gesture-overlay" id="gestureOverlay">No hand detected</div></div>
+        <div class="camera-actions"><button id="cameraBtn" class="secondary">Enable camera</button><span class="gesture-readout">Detected: <b id="gestureName">None</b></span></div>
+        <div class="gesture-key">
+          <div><span class="gesture-emoji">🖐️</span><span><b>Open palm</b><small>Activate gesture mode</small></span></div>
+          <div><span class="gesture-emoji">👍</span><span><b>Thumbs up</b><small>Confirm / arm sending</small></span></div>
+          <div><span class="gesture-emoji">✊</span><span><b>Closed fist</b><small>Send selected file</small></span></div>
+          <div><span class="gesture-emoji">✌️</span><span><b>Victory sign</b><small>Reset gesture mode</small></span></div>
+        </div>
+      </div>
+
+      <div class="panel activity-panel">
+        <div class="panel-heading"><div><p class="eyebrow">LIVE STATUS</p><h2>Transfer activity</h2></div><span class="activity-icon">⌁</span></div>
+        <div class="transfer-state" id="transferState"><div class="state-icon">⇄</div><strong>Ready to transfer</strong><p>Connect a second device to get started.</p></div>
+        <div class="progress-area"><div class="progress-label"><span id="progressLabel">Transfer progress</span><b id="progressPercent">0%</b></div><div class="progress-track"><div id="progressBar"></div></div></div>
+        <div class="activity-log" id="activityLog"><div class="log-entry"><span class="log-dot"></span><span>AirShare initialized</span><time>Now</time></div></div>
+        <div class="privacy-note"><span>🔒</span><span><b>Direct device-to-device transfer</b><small>Your file is not uploaded to this app's server.</small></span></div>
+      </div>
+    </section>
+    <footer>AirShare · Capstone prototype · Built with MediaPipe, WebRTC and Socket.IO</footer>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
