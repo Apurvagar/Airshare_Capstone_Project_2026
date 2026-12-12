@@ -7,9 +7,11 @@ let channel = null;
 let localStream = null;
 let selectedFile = null;
 let peerConnected = false;
+let remotePeerId = null;
 let receiveMeta = null;
 let receiveChunks = [];
 let receiveBytes = 0;
+let pendingIce = [];
 
 const rtcConfig = {
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
@@ -63,9 +65,15 @@ function makePeer() {
   if (pc) pc.close();
 
   pc = new RTCPeerConnection(rtcConfig);
+  pendingIce = [];
 
   pc.onicecandidate = e => {
-    if (e.candidate) socket.emit("ice-candidate", e.candidate);
+    if (e.candidate && remotePeerId) {
+      socket.emit("ice-candidate", {
+        to: remotePeerId,
+        payload: e.candidate
+      });
+    }
   };
 
   pc.onconnectionstatechange = () => {
@@ -101,6 +109,13 @@ function setupChannel(ch) {
   };
 
   channel.onmessage = handleData;
+}
+
+async function addPendingIce() {
+  for (const candidate of pendingIce) {
+    await pc.addIceCandidate(candidate);
+  }
+  pendingIce = [];
 }
 
 async function handleData(event) {
@@ -144,68 +159,99 @@ async function handleData(event) {
   }
 }
 
+// ROOM CONNECTION
 socket.on("room-joined", async data => {
-  const code = typeof data === "string" ? data : data?.code;
-  const peers = Number(data?.peers) || 0;
+  const room = data.room;
+  const peers = data.peers || [];
 
-  if (code) {
-    $("roomCode").value = code;
+  if (room) {
+    $("roomCode").value = room;
   }
 
-  const room = code || $("roomCode").value.trim();
+  log("Joined room " + (room || ""));
+  $("peerStatus").textContent = "Waiting for another device";
 
-  log("Joined room " + room);
+  if (peers.length > 0) {
+    remotePeerId = peers[0];
 
-  if (peers > 0) {
     const peer = makePeer();
     setupChannel(peer.createDataChannel("airshare"));
 
     const offer = await peer.createOffer();
     await peer.setLocalDescription(offer);
-    socket.emit("offer", offer);
+
+    socket.emit("offer", {
+      to: remotePeerId,
+      payload: offer
+    });
+
+    setState("Connecting", "Contacting the other device…");
   } else {
-    setState("Waiting for device", "Share room code " + room + " with your second device.");
+    setState("Waiting for device", "Share this room code with your second device.");
   }
 });
 
 socket.on("peer-joined", () => {
   log("Another device joined the room");
-  if (!pc) setState("Device found", "Establishing secure connection…");
+  $("peerStatus").textContent = "Device found · connecting…";
+  setState("Device found", "Establishing secure connection…");
 });
 
-socket.on("offer", async offer => {
+// RECEIVE WEBRTC OFFER
+socket.on("offer", async message => {
   const peer = makePeer();
-  await peer.setRemoteDescription(offer);
+  remotePeerId = message.from;
+
+  await peer.setRemoteDescription(message.payload);
+  await addPendingIce();
 
   const answer = await peer.createAnswer();
   await peer.setLocalDescription(answer);
-  socket.emit("answer", answer);
+
+  socket.emit("answer", {
+    to: remotePeerId,
+    payload: answer
+  });
 });
 
-socket.on("answer", async answer => {
-  if (pc) await pc.setRemoteDescription(answer);
+// RECEIVE WEBRTC ANSWER
+socket.on("answer", async message => {
+  if (pc) {
+    remotePeerId = message.from;
+    await pc.setRemoteDescription(message.payload);
+    await addPendingIce();
+  }
 });
 
-socket.on("ice-candidate", async candidate => {
+// RECEIVE ICE CANDIDATES
+socket.on("ice-candidate", async message => {
+  if (!pc) return;
+
   try {
-    if (pc) await pc.addIceCandidate(candidate);
+    if (pc.remoteDescription) {
+      await pc.addIceCandidate(message.payload);
+    } else {
+      pendingIce.push(message.payload);
+    }
   } catch (e) {
-    console.warn(e);
+    console.warn("ICE candidate error:", e);
   }
 });
 
 socket.on("peer-left", () => {
   setConnection(false, "Other device left the room");
   setState("Device disconnected", "Waiting for the other device to reconnect.");
+  remotePeerId = null;
   log("Other device disconnected");
 });
 
-socket.on("room-error", msg => {
-  toast(typeof msg === "string" ? msg : "Could not join room.");
+socket.on("app-error", message => {
+  toast(message);
   $("joinBtn").disabled = false;
   $("joinBtn").innerHTML = 'Join room <span>→</span>';
 });
 
+// MANUAL ROOM ENTRY
 $("joinBtn").onclick = () => {
   const code = $("roomCode").value.trim();
 
