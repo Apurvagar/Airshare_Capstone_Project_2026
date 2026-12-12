@@ -1,40 +1,38 @@
-const express = require("express");
-const http = require("http");
-const { Server } = require("socket.io");
-const path = require("path");
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*" } });
+const io = new Server(server, { cors: { origin: '*' } });
 const PORT = process.env.PORT || 3000;
 
-app.use(express.static(path.join(__dirname, "public")));
-app.get("/health", (_, res) => res.json({ status: "ok", app: "AirShare" }));
+app.use(express.static(path.join(__dirname, 'public')));
+app.get('/health', (_req, res) => res.status(200).send('ok'));
+app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
-// Signaling only: file bytes travel peer-to-peer through WebRTC data channels.
-io.on("connection", socket => {
-  socket.on("join-room", rawCode => {
-    const code = String(rawCode || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-    if (code.length < 4) return socket.emit("room-error", "Enter a room code with at least 4 characters.");
-    const room = io.sockets.adapter.rooms.get(code);
-    if (room && room.size >= 2 && !room.has(socket.id)) {
-      return socket.emit("room-error", "That room already has two devices. Use another code.");
-    }
-    socket.join(code);
-    socket.data.room = code;
-    socket.emit("room-joined", { code, peers: [...(io.sockets.adapter.rooms.get(code) || [])].filter(id => id !== socket.id).length });
-    socket.to(code).emit("peer-joined");
+io.on('connection', (socket) => {
+  socket.on('join-room', (rawCode) => {
+    const room = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+    if (!room) return socket.emit('app-error', 'Please enter a room code.');
+    const existing = Array.from(io.sockets.adapter.rooms.get(room) || []).filter(id => id !== socket.id);
+    if (existing.length >= 1) return socket.emit('app-error', 'This room already has two devices. Use another room code.');
+    socket.join(room);
+    socket.data.room = room;
+    socket.emit('room-joined', { room, peers: existing });
+    socket.to(room).emit('peer-joined', { peerId: socket.id });
   });
 
-  for (const event of ["offer", "answer", "ice-candidate"]) {
-    socket.on(event, payload => {
-      if (socket.data.room) socket.to(socket.data.room).emit(event, payload);
+  for (const event of ['offer', 'answer', 'ice-candidate']) {
+    socket.on(event, ({ to, payload }) => {
+      if (to && payload) io.to(to).emit(event, { from: socket.id, payload });
     });
   }
 
-  socket.on("disconnect", () => {
-    if (socket.data.room) socket.to(socket.data.room).emit("peer-left");
+  socket.on('disconnect', () => {
+    if (socket.data.room) socket.to(socket.data.room).emit('peer-left', { peerId: socket.id });
   });
 });
 
-server.listen(PORT, "0.0.0.0", () => console.log(`AirShare running on http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`AirShare listening on ${PORT}`));
